@@ -125,3 +125,24 @@ def test_recording_lookup_cannot_escape_folder():
 def test_link_fetch_refuses_internal_and_odd_ports():
     for task in ("see http://127.0.0.1/jd", "see http://localhost/x", "https://example.com:8443/jd", "http://[::1]/"):
         assert asyncio.run(postcall.fetch_link_text(task)) == "", task
+
+
+def test_link_fetch_connects_to_checked_ip_with_real_host_name():
+    import httpx
+    seen = {}
+
+    class Peer:
+        def get_extra_info(self, k):
+            return ("93.184.215.14", 443) if k == "server_addr" else None
+
+    def handler(request):
+        seen.update(url=str(request.url), host=request.headers["host"], sni=request.extensions.get("sni_hostname"))
+        return httpx.Response(200, headers={"content-type": "text/html"}, text="<p>Great job</p>",
+                              extensions={"network_stream": Peer()})
+
+    real = httpx.AsyncClient
+    with mock.patch.object(postcall, "_resolve_public", lambda h: "93.184.215.14"), \
+         mock.patch.object(postcall.httpx, "AsyncClient", lambda **k: real(transport=httpx.MockTransport(handler), **k)):
+        text = asyncio.run(postcall.fetch_link_text("JD https://jobs.example.com/role?id=7"))
+    assert text == "Great job"
+    assert seen == {"url": "https://93.184.215.14/role?id=7", "host": "jobs.example.com", "sni": "jobs.example.com"}
