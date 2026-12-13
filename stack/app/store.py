@@ -6,7 +6,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-DB_PATH = Path(os.getenv("DB_PATH", "/data/callclerk.db"))
+DB_PATH = Path(os.getenv("DB_PATH") or Path(os.getenv("DATA_DIR", "/data")) / "callclerk.db")
 _lock = threading.Lock()
 
 SCHEMA = """
