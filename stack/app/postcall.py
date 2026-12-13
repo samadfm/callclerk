@@ -6,6 +6,7 @@ import logging
 import re
 import smtplib
 import socket
+import ssl
 from email.message import EmailMessage
 from urllib.parse import urlsplit
 
@@ -25,31 +26,65 @@ def lessons_enabled() -> bool:
 
 
 # ---------------- JD link fetch (SSRF-safe: public http(s) only) ----------------
-def _public_host(host: str) -> bool:
+def _public_ip(addr: str) -> bool:
     try:
-        for info in socket.getaddrinfo(host, None):
-            ip = ipaddress.ip_address(info[4][0])
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-                return False
-        return True
-    except Exception:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
         return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+def _resolve_public(host: str) -> str:
+    """One public IP for host, or "" when any address it resolves to is private/internal."""
+    try:
+        addrs = [info[4][0] for info in socket.getaddrinfo(host, None)]
+    except OSError:
+        return ""
+    if not addrs or not all(_public_ip(a) for a in addrs):
+        return ""
+    return str(ipaddress.ip_address(addrs[0]))
 
 
 async def fetch_link_text(task: str, limit: int = 12000) -> str:
     m = re.search(r"https?://\S+", task or "")
     if not m:
         return ""
-    url = m.group(0).rstrip(").,")
-    host = urlsplit(url).hostname or ""
-    if not await asyncio.to_thread(_public_host, host):
+    parts = urlsplit(m.group(0).rstrip(").,"))
+    host = parts.hostname or ""
+    default_port = 443 if parts.scheme == "https" else 80
+    try:
+        port = parts.port or default_port
+    except ValueError:
         return ""
+    if not host or port != default_port:  # web pages only: no odd ports
+        return ""
+    ip = await asyncio.to_thread(_resolve_public, host)
+    if not ip:
+        return ""
+    # Connect to the IP we just checked (no second DNS lookup = no DNS rebinding). TLS still checks the real
+    # host name through SNI, and the Host header names the site.
+    netloc = f"[{ip}]" if ":" in ip else ip
+    target = f"{'https' if default_port == 443 else 'http'}://{netloc}{parts.path or '/'}" + (f"?{parts.query}" if parts.query else "")
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=False) as c:
-            r = await c.get(url, headers={"User-Agent": "callclerk/1.0"})
-        if r.status_code != 200 or "html" not in r.headers.get("content-type", "") and "text" not in r.headers.get("content-type", ""):
-            return ""
-        text = re.sub(r"(?is)<(script|style).*?</\1>|<[^>]+>", " ", r.text[:400000])
+            async with c.stream("GET", target, headers={"User-Agent": "callclerk/1.0", "Host": host},
+                                extensions={"sni_hostname": host}) as r:
+                # DNS-rebinding guard: check the address we actually connected to before reading anything.
+                stream = r.extensions.get("network_stream")
+                peer = stream.get_extra_info("server_addr") if stream else None
+                if not peer or not _public_ip(peer[0]):
+                    return ""
+                ctype = r.headers.get("content-type", "")
+                if r.status_code != 200 or ("html" not in ctype and "text" not in ctype):
+                    return ""
+                raw = b""
+                async for chunk in r.aiter_bytes():
+                    raw += chunk
+                    if len(raw) >= 400000:
+                        break
+        text = re.sub(r"(?is)<(script|style).*?</\1>|<[^>]+>", " ", raw[:400000].decode(r.encoding or "utf-8", "ignore"))
         return re.sub(r"\s+", " ", text).strip()[:limit]
     except Exception as e:
         log.info("link fetch failed: %s", e)
@@ -104,7 +139,8 @@ def send_email(call: dict) -> bool:
         return False
     include = {x.strip() for x in settings.get("EMAIL_INCLUDE").split(",") if x.strip()} or {"summary"}
     msg = EmailMessage()
-    msg["Subject"] = f"[AI call] {call.get('outcome') or call.get('status')} - {call.get('target_name') or call.get('phone')}"
+    subject = f"[AI call] {call.get('outcome') or call.get('status')} - {call.get('target_name') or call.get('phone')}"
+    msg["Subject"] = re.sub(r"[\x00-\x1f\x7f]+", " ", subject)[:200]  # no header injection / broken emails
     msg["From"] = settings.get("EMAIL_FROM") or settings.get("SMTP_USER") or to
     msg["To"] = to
     try:
@@ -124,12 +160,13 @@ def send_email(call: dict) -> bool:
         if rec.stat().st_size <= 15 * 1024 * 1024:
             msg.add_attachment(rec.read_bytes(), maintype="audio", subtype="wav", filename=rec.name)
     port = int(settings.get("SMTP_PORT") or 587)
+    tls = ssl.create_default_context()  # verifies the server certificate, so the app password cannot be intercepted
     try:
         if port == 465:
-            s = smtplib.SMTP_SSL(host, port, timeout=20)
+            s = smtplib.SMTP_SSL(host, port, timeout=20, context=tls)
         else:
             s = smtplib.SMTP(host, port, timeout=20)
-            s.starttls()  # never send credentials in clear text
+            s.starttls(context=tls)  # never send credentials in clear text
         with s:
             if settings.get("SMTP_USER"):
                 s.login(settings.get("SMTP_USER"), settings.get("SMTP_PASSWORD"))

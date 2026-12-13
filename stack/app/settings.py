@@ -68,12 +68,16 @@ def get_int(key: str, default: int = 0) -> int:
 def _write_private(path: Path, data: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    try:
-        os.chmod(tmp, 0o600)
-    except OSError:
-        pass
+    write_private_text(tmp, json.dumps(data, indent=2))
     tmp.replace(path)
+
+
+def write_private_text(path: Path, text: str):
+    """Create/overwrite a file readable only by its owner (0600 from the first byte)."""
+    path.unlink(missing_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
 def save_config(updates: dict) -> dict:

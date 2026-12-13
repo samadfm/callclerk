@@ -172,25 +172,33 @@ async def dispatch(req: DispatchRequest, x_call_token: str = Header(default=""),
     return await start_call(req, dry_run or req.dry_run)
 
 
+_dispatch_lock = asyncio.Lock()
+
+
 async def start_call(req: DispatchRequest, dry_run: bool = False) -> dict:
     phone = req.phone_e164 if is_e164(req.phone_e164) else normalize_phone(req.phone or req.phone_e164, country())
-    err = check_guards(phone)
-    if err:
-        store.audit(req.source, "dispatch_refused", err)
-        raise HTTPException(422, err)
     if not req.task.strip():
         raise HTTPException(422, "task is empty")
     call_id = req.call_id or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    # Check the guards and reserve the slot in one step, so parallel requests cannot slip past the limits.
+    async with _dispatch_lock:
+        err = check_guards(phone)
+        if not err and store.get_call(call_id):
+            err = "call_id already used"
+        if err:
+            store.audit(req.source, "dispatch_refused", err)
+            raise HTTPException(409 if err == "call_id already used" else 422, err)
+        store.insert_call(call_id, source=req.source, phone=phone, target_name=req.target_name, mode=req.mode,
+                          task=req.task[:20000], status="dry_run" if dry_run else "starting")
     problems = render.render()
     if problems and settings.get("SIP_MODE") == "asterisk-register" and not dry_run:
+        store.update_call(call_id, status="dispatch_failed", end_reason="SIP settings incomplete")
         raise HTTPException(422, "SIP settings incomplete: " + "; ".join(problems))
     lk = lk_api()
     try:
         trunk_id = await ensure_trunk(lk)
         if dry_run:
             checks = await full_checks()
-            store.insert_call(call_id, source=req.source, phone=phone, target_name=req.target_name,
-                              mode=req.mode, task=req.task[:2000], status="dry_run")
             return {"status": "dry_run_ok" if all(c["ok"] for c in checks.values()) else "dry_run_problems",
                     "call_id": call_id, "phone": phone, "trunk_ready": bool(trunk_id), "checks": checks}
         pitch = await postcall.build_pitch(req.task) if req.mode == "recruiter" else ""
@@ -199,8 +207,7 @@ async def start_call(req: DispatchRequest, dry_run: bool = False) -> dict:
         meta = {"call_id": call_id, "phone_e164": phone, "mode": req.mode, "target_name": req.target_name,
                 "task": req.task, "pitch": pitch, "trunk_id": trunk_id, "recording": recording,
                 "style_tips": store.recent_lessons() if postcall.lessons_enabled() else ""}
-        store.insert_call(call_id, source=req.source, phone=phone, target_name=req.target_name,
-                          mode=req.mode, task=req.task[:20000], status="queued")
+        store.update_call(call_id, status="queued")
         store.audit(req.source, "dispatch", f"{call_id} {phone[:-4]}**** {req.mode} rec={int(recording)}")
         _callbacks[call_id] = req.callback_url
         room = f"call-{call_id}"
@@ -211,6 +218,7 @@ async def start_call(req: DispatchRequest, dry_run: bool = False) -> dict:
         raise
     except Exception as e:
         log.exception("dispatch failed")
+        store.update_call(call_id, status="dispatch_failed", end_reason=f"dispatch: {type(e).__name__}")
         raise HTTPException(503, f"could not start the call: {type(e).__name__}: {str(e)[:150]}")
     finally:
         await lk.aclose()
@@ -234,6 +242,11 @@ class ResultBody(BaseModel):
 @app.post("/internal/result", status_code=202)
 async def result(body: ResultBody, x_call_token: str = Header(default="")):
     _auth(x_call_token)
+    c = store.get_call(body.call_id)
+    if not c or c.get("status") not in ("queued", "starting"):
+        # unknown call, or a result was already stored: ignore (no duplicate emails / webhooks)
+        return {"ok": False, "ignored": True}
+    store.update_call(body.call_id, status="processing")
     asyncio.create_task(postcall.process_result(body.call_id, body.model_dump(), _callbacks.pop(body.call_id, "")))
     return {"ok": True}
 

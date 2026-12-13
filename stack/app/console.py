@@ -96,7 +96,12 @@ async def login(body: LoginBody, request: Request, response: Response):
 
 
 @router.post("/api/logout")
-async def logout(response: Response):
+async def logout(request: Request, response: Response):
+    if request.headers.get("x-requested-with") != "callclerk":
+        raise HTTPException(403, "missing CSRF header")
+    if auth.valid_session(request.cookies.get(COOKIE, "")):
+        auth.revoke_sessions()  # the old cookie is useless even if it was copied
+        store.audit(_ip(request), "logout")
     response.delete_cookie(COOKIE, path="/")
     return {"ok": True}
 
@@ -159,7 +164,8 @@ def validate(c: dict) -> list[str]:
     for k, pat in rules.items():
         if k in c and not re.fullmatch(pat, str(c[k] or "").strip()):
             errs.append(f"{k} looks wrong.")
-    if int(str(c.get("MAX_CALL_SECONDS") or "540")) > 600:
+    secs = str(c.get("MAX_CALL_SECONDS") or "540").strip()
+    if secs.isdigit() and int(secs) > 600:
         errs.append("MAX_CALL_SECONDS: Gemini Live sessions end at about 10 minutes, use 600 or less.")
     return errs
 
@@ -175,11 +181,12 @@ async def save_persona(body: PersonaBody, request: Request):
         raise HTTPException(422, "Persona is too long.")
     try:
         data = yaml.safe_load(body.yaml)
-        assert isinstance(data, dict) and isinstance(data.get("owner"), dict) and data["owner"].get("full_name")
-    except Exception:
+    except yaml.YAMLError:
+        data = None
+    if not (isinstance(data, dict) and isinstance(data.get("owner"), dict) and data["owner"].get("full_name")):
         raise HTTPException(422, "Persona is not valid YAML or owner.full_name is missing.")
     settings.PERSONA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    settings.PERSONA_FILE.write_text(body.yaml, encoding="utf-8")
+    settings.write_private_text(settings.PERSONA_FILE, body.yaml)
     store.audit(_ip(request), "persona_saved")
     return {"ok": True}
 
@@ -232,7 +239,12 @@ async def call(request: Request):
     require_login(request)
     from call_api import DispatchRequest, start_call
     body = await request.json()
-    req = DispatchRequest(**{**body, "source": "console"})
+    if not isinstance(body, dict):
+        raise HTTPException(422, "bad body")
+    try:
+        req = DispatchRequest(**{**body, "source": "console"})
+    except ValueError as e:
+        raise HTTPException(422, str(e)[:300])
     return await start_call(req, bool(body.get("dry_run")))
 
 
@@ -253,10 +265,15 @@ async def call_detail(call_id: str, request: Request):
 
 
 def _recording(call_id: str) -> Path | None:
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", call_id):
+    """The file name comes from the stored call record (not from the URL) and must stay inside RECORDINGS."""
+    c = store.get_call(call_id) if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", call_id) else None
+    if not c:
         return None
-    p = RECORDINGS / f"{call_id}.wav"
-    return p if p.exists() else None
+    name = f"{c['call_id']}.wav"
+    for p in RECORDINGS.glob("*.wav"):
+        if p.name == name and p.is_file():
+            return p
+    return None
 
 
 @router.get("/api/recordings/{call_id}")

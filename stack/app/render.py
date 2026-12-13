@@ -169,11 +169,9 @@ def render() -> list[str]:
         path = OUT / name
         if not path.exists() or path.read_text(encoding="utf-8") != text:
             tmp = path.with_name(name + ".tmp")  # write then rename: Asterisk never sees a half-written file
-            tmp.write_text(text, encoding="utf-8")
             if name in ("pjsip.conf", "manager.conf"):
-                try:
-                    tmp.chmod(0o600)
-                except OSError:
-                    pass
+                settings.write_private_text(tmp, text)  # SIP password / AMI secret: owner-only from the start
+            else:
+                tmp.write_text(text, encoding="utf-8")
             tmp.replace(path)
     return problems

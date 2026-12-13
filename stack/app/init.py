@@ -44,14 +44,19 @@ def main():
     render.render()
     import os
     if hasattr(os, "geteuid") and os.geteuid() == 0:  # hand the data folder to the app user (uid 10001)
+        own = (str(settings.DATA / "recordings"), str(settings.DATA / "n8n"))  # owned by asterisk / n8n users
         for root, dirs, files in os.walk(settings.DATA):
-            if root.startswith(str(settings.DATA / "recordings")):
+            if root.startswith(own):
                 continue
             for n in [root] + [os.path.join(root, f) for f in files]:
                 try:
                     os.chown(n, 10001, 10001)
                 except OSError:
                     pass
+    try:
+        os.chmod(settings.DATA, 0o700)  # other users on this computer cannot browse data/ (containers use mounts)
+    except OSError:
+        pass
     print("callclerk init: secrets ready, configs rendered")
 
 
