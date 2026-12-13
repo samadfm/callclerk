@@ -12,7 +12,6 @@ import settings
 
 log = logging.getLogger("trunk")
 NAME = "callclerk"
-_cache: dict = {"id": ""}
 _lock = asyncio.Lock()
 
 TRANSPORTS = {"udp": api.SIPTransport.SIP_TRANSPORT_UDP, "tcp": api.SIPTransport.SIP_TRANSPORT_TCP,
@@ -33,28 +32,35 @@ def wanted() -> dict:
 
 
 async def ensure_trunk(lk: api.LiveKitAPI) -> str:
-    """Return the trunk id; create it (or re-create it after a config change)."""
-    if settings.get("SIP_OUTBOUND_TRUNK_ID"):
-        return settings.get("SIP_OUTBOUND_TRUNK_ID")
+    """Return the trunk id; create it when it is missing or when the SIP settings changed.
+
+    LiveKit keeps trunks in Redis, which is not saved to disk, so a restart of Redis/LiveKit (or the whole PC)
+    loses them. We therefore ask LiveKit every time (one local call) instead of trusting a remembered id.
+    """
     async with _lock:
-        if _cache["id"]:
-            return _cache["id"]
+        res = await lk.sip.list_sip_outbound_trunk(api.ListSIPOutboundTrunkRequest())
+        fixed = settings.get("SIP_OUTBOUND_TRUNK_ID")
+        if fixed:
+            if any(t.sip_trunk_id == fixed for t in res.items):
+                return fixed
+            raise RuntimeError("SIP_OUTBOUND_TRUNK_ID does not exist in LiveKit (was it lost on restart?)")
         w = wanted()
         if not w["address"] or w["address"].startswith(":"):
             raise RuntimeError("SIP_HOST is not set")
-        res = await lk.sip.list_sip_outbound_trunk(api.ListSIPOutboundTrunkRequest())
+        found = ""
         for t in res.items:
             if t.name != NAME:
                 continue
             same = (t.address == w["address"] and list(t.numbers) == w["numbers"]
                     and t.auth_username == w["auth_username"] and t.auth_password == w["auth_password"])
-            if same:
-                _cache["id"] = t.sip_trunk_id
-                return t.sip_trunk_id
+            if same and not found:
+                found = t.sip_trunk_id
+                continue
             await lk.sip.delete_sip_trunk(api.DeleteSIPTrunkRequest(sip_trunk_id=t.sip_trunk_id))
-            log.info("SIP settings changed: old trunk removed")
+            log.info("old or duplicate callclerk trunk removed")
+        if found:
+            return found
         info = api.SIPOutboundTrunkInfo(name=NAME, **{k: v for k, v in w.items() if v != ""})
         t = await lk.sip.create_sip_outbound_trunk(api.CreateSIPOutboundTrunkRequest(trunk=info))
         log.info("SIP trunk created (%s mode)", settings.get("SIP_MODE", "asterisk-register"))
-        _cache["id"] = t.sip_trunk_id
         return t.sip_trunk_id
