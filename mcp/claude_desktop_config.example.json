@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "callclerk": {
+      "command": "/path/to/callclerk/mcp/.venv/bin/python",
+      "args": ["/path/to/callclerk/mcp/server.py"],
+      "env": {
+        "CALLCLERK_URL": "http://localhost:8088",
+        "CALLCLERK_TOKEN": "paste your API token from the console (Security tab)"
+      }
+    }
+  }
+}

@@ -1,0 +1,34 @@
+# Copy to config/persona.yaml (the setup wizard does this) and edit.
+# config/persona.yaml is git-ignored: your personal details never leave your machine.
+
+owner:
+  full_name: "Alex Taylor"          # said in the AI disclosure: "...calling on behalf of Alex Taylor"
+  first_name: "Alex"
+  pronouns: {subject: "they", object: "them", possessive: "their"}   # e.g. he/him/his, she/her/her
+  location: "Wellington, New Zealand"
+  timezone: "Pacific/Auckland"      # used for good morning / afternoon / evening
+
+voice:
+  gemini_voice: "Puck"              # Gemini Live voice name
+  accent_hint: "natural New Zealand English"
+  # Words the agent must never use (e.g. greetings that would sound fake in your culture).
+  avoid_phrases: []
+
+# Optional second language. If the callee speaks it, or the task says one of the trigger
+# words, the agent switches. Remove this block to stay English only.
+second_language:
+  name: "Hindi / Hinglish"
+  triggers: ["hindi", "urdu", "hinglish"]
+  opening: "Assalam o alaikum. Main {owner}'s AI assistant bol raha hoon. Ye call transcribe ho rahi hai."
+  goodbye: "Allah Hafiz"
+
+# Used ONLY for recruiter mode. The agent may use these facts and nothing else about you.
+# Keep it short and true. Personal and general calls never mention any of this.
+profile: |
+  Alex Taylor is an IT project coordinator with 8 years of experience in service desk
+  leadership, network rollouts and vendor management. Open to roles in Wellington or remote.
+  Holds ITIL 4 Foundation. Available with two weeks' notice.
+
+# Extra rules you want on every call (they cannot override the built-in safety rules).
+extra_rules:
+  - "Be respectful and calm, even with family."

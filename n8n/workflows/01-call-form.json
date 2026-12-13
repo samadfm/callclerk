@@ -1,0 +1,151 @@
+{
+  "name": "callclerk - Call form",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Make an AI phone call",
+        "formDescription": "An AI assistant calls on your behalf. It always says it is an AI. You get an email after the call.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Phone number",
+              "placeholder": "021 123 4567 or +6421...",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Their name",
+              "placeholder": "Optional"
+            },
+            {
+              "fieldLabel": "Type of call",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "General (appointment, enquiry)"
+                  },
+                  {
+                    "option": "Personal (family, friends)"
+                  },
+                  {
+                    "option": "Recruiter (job pitch)"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "What should the assistant say or ask?",
+              "fieldType": "textarea",
+              "requiredField": true,
+              "placeholder": "Recruiter: paste the job ad or link"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c38d9074-9a63-4010-ac9b-2291f7124e91",
+      "name": "Call form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "1fd074c7-34ca-4ea5-a928-9d06950a8254"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8088/dispatch",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ phone: $json['Phone number'], target_name: $json['Their name'] || '', mode: ({\"General (appointment, enquiry)\": \"general\", \"Personal (family, friends)\": \"personal\", \"Recruiter (job pitch)\": \"recruiter\"})[$json['Type of call']] || 'general', task: $json['What should the assistant say or ask?'], source: 'n8n-form' }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "5b1538b3-e68f-4f22-a561-e44dd9b58ffe",
+      "name": "Start call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "callclerk API token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "={{ $json.status === 'queued' ? 'Calling now' : 'Call not started' }}",
+        "completionMessage": "={{ $json.status === 'queued' ? 'Calling ' + $json.phone + '. You will get an email after the call.' : 'Reason: ' + ($json.detail || $json.message || 'callclerk is not reachable. Is it running?') }}",
+        "options": {}
+      },
+      "id": "bd3e36ea-f233-45c9-be05-741e9e6418bf",
+      "name": "Show result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ],
+      "webhookId": "34ff03ee-0137-4731-a0a6-f9f1554462e7"
+    },
+    {
+      "parameters": {
+        "content": "## Setup (2 minutes)\n1. Open **Start call** > Credential > Create new > Header Auth.\n   Name: `X-Call-Token`  Value: your API token (callclerk console > Security).\n   Save it as **callclerk API token**.\n2. If n8n runs in the callclerk compose (with-n8n), change the URL to `http://call-api:8088/dispatch`.\n3. Activate. The Form URL is your calling page.",
+        "height": 260,
+        "width": 420
+      },
+      "id": "b155907c-9565-499f-9f6d-75cc649e2920",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Call form": {
+      "main": [
+        [
+          {
+            "node": "Start call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start call": {
+      "main": [
+        [
+          {
+            "node": "Show result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

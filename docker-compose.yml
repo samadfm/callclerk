@@ -1,0 +1,125 @@
+# callclerk: self-hosted outbound AI phone assistant.
+# Start:  docker compose up -d      Console: http://localhost:8088
+# All secrets live in ./data (git-ignored). Ports below are host ports; change them in .env if they clash.
+name: ${COMPOSE_PROJECT_NAME:-callclerk}
+
+x-app: &app
+  image: callclerk/app:local
+  build:
+    context: .
+    dockerfile: stack/app/Dockerfile
+  restart: unless-stopped
+  volumes:
+    - ./data:/data
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+
+services:
+  init:
+    <<: *app
+    restart: "no"
+    user: "0"
+    cap_add: ["CHOWN", "FOWNER", "DAC_OVERRIDE"]
+    command: ["python", "init.py"]
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  livekit:
+    image: livekit/livekit-server:v1.14.0
+    restart: unless-stopped
+    command: ["--config", "/rendered/livekit.yaml"]
+    volumes:
+      - ./data/rendered:/rendered:ro
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      init: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    # No host ports: only containers on this network talk to LiveKit.
+
+  sip:
+    image: livekit/sip:v1.28.0
+    restart: unless-stopped
+    command: ["--config", "/rendered/sip.yaml"]
+    volumes:
+      - ./data/rendered:/rendered:ro
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      # RTP media. Only used by direct-trunk / existing-pbx modes. Forward on your router only for direct-trunk.
+      - "${SIP_RTP_PORTS:-10000-10040}:10000-10040/udp"
+    depends_on:
+      init: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+      livekit: {condition: service_started}
+
+  asterisk:
+    # Registers to your provider like a desk phone and relays the AI's calls (asterisk-register mode).
+    image: andrius/asterisk:22.8-cert6_debian-trixie
+    restart: unless-stopped
+    entrypoint: ["sh", "/start.sh"]
+    volumes:
+      - ./asterisk/start.sh:/start.sh:ro
+      - ./data/rendered/asterisk:/rendered:ro
+      - ./data/recordings:/recordings
+    ports:
+      - "${ASTERISK_RTP_PORTS:-10200-10240}:10200-10240/udp"
+    depends_on:
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "asterisk", "-rx", "core show uptime"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  call-api:
+    <<: *app
+    command: ["uvicorn", "call_api:app", "--host", "0.0.0.0", "--port", "8088", "--proxy-headers", "--forwarded-allow-ips", "127.0.0.1"]
+    ports:
+      # Console + API. 127.0.0.1 = this computer only. See docs/SECURITY_GUIDE.md before changing.
+      - "${CONSOLE_BIND:-127.0.0.1}:${CONSOLE_PORT:-8088}:8088"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8088/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      init: {condition: service_completed_successfully}
+      livekit: {condition: service_started}
+
+  voice-agent:
+    <<: *app
+    command: ["python", "agent.py", "start"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8081/',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      init: {condition: service_completed_successfully}
+      livekit: {condition: service_started}
+      sip: {condition: service_started}
+
+  # Optional: run n8n too (docker compose --profile with-n8n up -d). Skip if you already have n8n.
+  n8n:
+    image: n8nio/n8n:2.46.4
+    profiles: ["with-n8n"]
+    restart: unless-stopped
+    ports:
+      - "${N8N_BIND:-127.0.0.1}:${N8N_PORT:-5678}:5678"
+    environment:
+      - GENERIC_TIMEZONE=${TZ:-UTC}
+      - N8N_SECURE_COOKIE=false
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+    volumes:
+      - ./data/n8n:/home/node/.n8n

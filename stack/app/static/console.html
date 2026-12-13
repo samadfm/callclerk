@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>callclerk console</title>
+<link rel="stylesheet" href="/static/console.css">
+<script src="/static/console.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="brand">callclerk <span class="muted">self-hosted AI phone assistant</span></div>
+  <div id="who" class="hidden"><span id="username"></span> <button id="logout" class="ghost">Log out</button></div>
+</header>
+
+<main>
+<!-- First run -->
+<section id="v-setup" class="card narrow hidden">
+  <h1>Welcome. Create your admin login</h1>
+  <p>For safety, first prove you run this server. Find the <b>setup code</b> with
+    <code>docker compose logs call-api</code> (or in <code>data/setup-code.txt</code>).</p>
+  <form id="f-setup">
+    <label>Setup code <input name="code" required autocomplete="off" placeholder="ABCD-1234-EF56"></label>
+    <label>Username <input name="username" required autocomplete="username"></label>
+    <label>Password <input name="password" type="password" required autocomplete="new-password" minlength="12"></label>
+    <p class="hint">12+ characters, upper and lower case, at least one number.</p>
+    <button>Create admin</button>
+  </form>
+</section>
+
+<!-- Login -->
+<section id="v-login" class="card narrow hidden">
+  <h1>Log in</h1>
+  <form id="f-login">
+    <label>Username <input name="username" required autocomplete="username"></label>
+    <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+    <button>Log in</button>
+  </form>
+  <p class="hint">Forgot it? Stop the stack, delete <code>data/admin.json</code>, start again and use the new setup code.</p>
+</section>
+
+<!-- App -->
+<section id="v-app" class="hidden">
+  <nav id="tabs">
+    <button data-tab="t-status" class="on">1. Status</button>
+    <button data-tab="t-phone">2. Phone line</button>
+    <button data-tab="t-ai">3. AI</button>
+    <button data-tab="t-persona">4. About you</button>
+    <button data-tab="t-email">5. Email &amp; privacy</button>
+    <button data-tab="t-rules">6. Safety rules</button>
+    <button data-tab="t-call">Make a call</button>
+    <button data-tab="t-log">Call log</button>
+    <button data-tab="t-trigger">Ways to call</button>
+    <button data-tab="t-security">Security</button>
+  </nav>
+
+  <div id="t-status" class="tab card">
+    <h2>Status</h2>
+    <p>Fill tabs 1 to 6 once, top to bottom. Each part turns green when it works.</p>
+    <div id="checks" class="checks"></div>
+    <p id="usage" class="muted"></p>
+    <button id="refresh">Check again</button>
+  </div>
+
+  <form id="t-phone" class="tab card cfg hidden">
+    <h2>Phone line (SIP)</h2>
+    <label>How do you connect?
+      <select name="SIP_MODE">
+        <option value="asterisk-register">My provider gave me a username + password for a phone/softphone (most home and small-business lines)</option>
+        <option value="direct-trunk">I have a SIP trunk (Twilio, Telnyx, VoIP.ms and similar)</option>
+        <option value="existing-pbx">I have my own PBX (FreePBX, 3CX ...)</option>
+      </select>
+    </label>
+    <div class="grid">
+      <label>SIP server / domain <input name="SIP_HOST" placeholder="sip.example.com"></label>
+      <label>Port <input name="SIP_PORT" placeholder="5060"></label>
+      <label>Username <input name="SIP_USERNAME" autocomplete="off"></label>
+      <label>Auth ID (if different) <input name="SIP_AUTH_ID" autocomplete="off"></label>
+      <label>Password <input name="SIP_PASSWORD" type="password" autocomplete="new-password" placeholder="unchanged if left blank"></label>
+      <label>Caller ID / your number <input name="SIP_CALLER_ID" placeholder="often the same as username"></label>
+      <label>Transport <select name="SIP_TRANSPORT"><option>udp</option><option>tcp</option><option>tls</option></select></label>
+      <label>Public IP <input name="PUBLIC_IP" placeholder="auto"></label>
+    </div>
+    <h3>Number format</h3>
+    <div class="grid">
+      <label>Your country code <input name="DEFAULT_COUNTRY_CODE" placeholder="64"></label>
+      <label>How your provider wants numbers
+        <select name="DIAL_FORMAT">
+          <option value="e164">+64211234567 (international, E.164)</option>
+          <option value="national">0211234567 (national, leading 0)</option>
+          <option value="digits">64211234567 (digits only)</option>
+        </select></label>
+    </div>
+    <p class="hint">No ring or 403 errors? See docs/TROUBLESHOOTING.md. Home routers: turn <b>SIP ALG off</b>.</p>
+    <button>Save phone line</button>
+  </form>
+
+  <form id="t-ai" class="tab card cfg hidden">
+    <h2>AI keys</h2>
+    <label>Gemini API key (free at aistudio.google.com) <input name="GOOGLE_API_KEY" type="password" autocomplete="off" placeholder="unchanged if left blank"></label>
+    <div class="grid">
+      <label>Live voice model <input name="GEMINI_LIVE_MODEL"></label>
+      <label>Fallback model <input name="GEMINI_LIVE_FALLBACK_MODEL"></label>
+      <label>Voice name (optional) <input name="GEMINI_VOICE" placeholder="Puck"></label>
+    </div>
+    <h3>Text model for summaries (optional extra free keys)</h3>
+    <label>Order to try <input name="TEXT_LLM_CHAIN" placeholder="groq:openai/gpt-oss-120b,gemini:gemini-flash-latest"></label>
+    <div class="grid">
+      <label>Groq key <input name="GROQ_API_KEY" type="password" autocomplete="off" placeholder="optional"></label>
+      <label>NVIDIA key <input name="NVIDIA_API_KEY" type="password" autocomplete="off" placeholder="optional"></label>
+      <label>OpenRouter key <input name="OPENROUTER_API_KEY" type="password" autocomplete="off" placeholder="optional"></label>
+    </div>
+    <p class="hint">Free tier note: Google may use free-tier audio and text to improve its products. Callers hear that the call is transcribed.</p>
+    <button>Save AI settings</button>
+  </form>
+
+  <div id="t-persona" class="tab card hidden">
+    <h2>About you (persona)</h2>
+    <p>Your name, pronouns, time zone and the facts the assistant may use for recruiter calls. Personal calls never mention your career.</p>
+    <textarea id="persona" rows="26" spellcheck="false"></textarea>
+    <button id="save-persona">Save persona</button>
+  </div>
+
+  <form id="t-email" class="tab card cfg hidden">
+    <h2>Email notifications</h2>
+    <div class="grid">
+      <label>SMTP server <input name="SMTP_HOST" placeholder="smtp.gmail.com"></label>
+      <label>Port <input name="SMTP_PORT" placeholder="587"></label>
+      <label>SMTP user <input name="SMTP_USER" autocomplete="off"></label>
+      <label>SMTP password / app password <input name="SMTP_PASSWORD" type="password" autocomplete="new-password" placeholder="unchanged if left blank"></label>
+      <label>Send to <input name="EMAIL_TO" type="email"></label>
+      <label>From (optional) <input name="EMAIL_FROM"></label>
+    </div>
+    <fieldset><legend>What to put in each email</legend>
+      <label class="inline"><input type="checkbox" data-list="EMAIL_INCLUDE" value="summary"> Summary + action needed</label>
+      <label class="inline"><input type="checkbox" data-list="EMAIL_INCLUDE" value="transcript"> Full transcript</label>
+      <label class="inline"><input type="checkbox" data-list="EMAIL_INCLUDE" value="recording"> Recording (.wav, if recording is on)</label>
+    </fieldset>
+    <h3>Recording and privacy</h3>
+    <label class="inline"><input type="checkbox" name="RECORD_CALLS" value="1"> Record calls (only in "username + password" phone mode). The assistant then says "this call is recorded and transcribed".</label>
+    <label class="inline"><input type="checkbox" name="LESSONS_ENABLED" value="1"> Learn style tips from past calls (no names or numbers kept)</label>
+    <label class="inline"><input type="checkbox" name="ASTERISK_DENOISE" value="1"> Light noise filter on the caller's audio</label>
+    <label>Delete transcripts after (days, 0 = keep) <input name="TRANSCRIPT_RETENTION_DAYS" placeholder="0"></label>
+    <h3>Optional: send results to n8n / Google Sheets</h3>
+    <div class="grid">
+      <label>Result webhook URL <input name="RESULT_WEBHOOK_URL" placeholder="http://host.docker.internal:5678/webhook/callclerk-result"></label>
+      <label>Webhook token <input name="RESULT_WEBHOOK_TOKEN" type="password" autocomplete="off" placeholder="optional"></label>
+    </div>
+    <button>Save</button> <button type="button" id="test-email" class="ghost">Send test email</button>
+  </form>
+
+  <form id="t-rules" class="tab card cfg hidden">
+    <h2>Safety rules (stop misuse and phone bills)</h2>
+    <div class="grid">
+      <label>Countries allowed (codes) <input name="ALLOWED_COUNTRY_CODES" placeholder="64"></label>
+      <label>Max calls per 24 h <input name="MAX_CALLS_PER_DAY"></label>
+      <label>Calling hours (your time) <input name="CALL_HOURS" placeholder="08:00-20:00"></label>
+      <label>Max call length (seconds) <input name="MAX_CALL_SECONDS" placeholder="540"></label>
+    </div>
+    <label>Blocked number prefixes (premium, emergency) <input name="BLOCKED_PREFIXES" placeholder="built-in list used when empty"></label>
+    <p class="hint">The assistant always says it is an AI, never argues, and anyone who asks not to be called again goes on the do-not-call list automatically. Know your local rules: see the Legal section in README.</p>
+    <button>Save rules</button>
+  </form>
+
+  <form id="t-call" class="tab card hidden">
+    <h2>Make a call</h2>
+    <div class="grid">
+      <label>Phone number <input name="phone" required placeholder="021 123 4567 or +6421..."></label>
+      <label>Their name (optional) <input name="target_name"></label>
+      <label>Type of call
+        <select name="mode"><option value="general">General (appointment, enquiry)</option>
+          <option value="personal">Personal (family, friends)</option>
+          <option value="recruiter">Recruiter (job pitch)</option></select></label>
+    </div>
+    <label>What should the assistant say or ask? (recruiter: paste the job ad or link)
+      <textarea name="task" rows="5" required></textarea></label>
+    <label class="inline"><input type="checkbox" name="dry_run" checked> Dry run: check everything but do not dial</label>
+    <button>Start</button>
+    <pre id="call-result" class="out"></pre>
+  </form>
+
+  <div id="t-log" class="tab card hidden">
+    <h2>Call log</h2>
+    <table><thead><tr><th>When (UTC)</th><th>Who</th><th>Type</th><th>Status</th><th>Outcome</th><th>Length</th></tr></thead>
+      <tbody id="calls"></tbody></table>
+    <div id="call-detail" class="out hidden"></div>
+  </div>
+
+  <div id="t-trigger" class="tab card hidden">
+    <h2>Ways to start a call</h2>
+    <p>Every way below uses your <b>API token</b> (Security tab) and the same safety rules.</p>
+    <h3>1. This page</h3><p>Use "Make a call". Good for testing.</p>
+    <h3>2. A web form (n8n)</h3>
+    <ol><li>In n8n: Workflows &gt; Import from file &gt; <code>n8n/workflows/01-call-form.json</code>.</li>
+      <li>Open the "Start call" node, create a Header Auth credential: name <code>X-Call-Token</code>, value = your API token.</li>
+      <li>Activate the workflow. Its Form URL is your calling page (bookmark it on your phone).</li></ol>
+    <h3>3. Claude Desktop / other AI assistants (MCP)</h3>
+    <ol><li>Copy <code>mcp/</code> and follow <code>mcp/README.md</code> (one command installs it).</li>
+      <li>Then just say: "call 021 123 4567 and book a haircut for Friday". It always asks you to confirm first.</li></ol>
+    <h3>4. Any app or LLM tool (HTTP)</h3>
+    <pre class="out">curl -X POST http://localhost:8088/dispatch \
+  -H "X-Call-Token: YOUR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"phone":"021 123 4567","mode":"general","task":"Book a haircut for Friday 3pm"}'</pre>
+    <p class="hint">Add <code>"dry_run": true</code> to test without dialling. Never expose port 8088 to the internet without HTTPS and the token.</p>
+  </div>
+
+  <div id="t-security" class="tab card hidden">
+    <h2>Security</h2>
+    <h3>API token (for n8n, MCP, scripts)</h3>
+    <div class="row"><input id="token" readonly value="••••••••••••"> <button id="show-token" class="ghost">Show</button>
+      <button id="rotate-token" class="ghost">Make a new one</button></div>
+    <p class="hint">Making a new token breaks n8n and MCP until you paste the new one there.</p>
+    <h3>Change password</h3>
+    <form id="f-password" class="grid">
+      <label>Current <input name="old" type="password" autocomplete="current-password" required></label>
+      <label>New <input name="new" type="password" autocomplete="new-password" required minlength="12"></label>
+      <button>Change</button>
+    </form>
+    <h3>Activity log</h3>
+    <p class="hint">Logins, setting changes, token use and every call request. It cannot be edited.</p>
+    <button id="load-audit" class="ghost">Show activity</button>
+    <pre id="audit" class="out hidden"></pre>
+    <p class="hint">This page only listens on this computer (127.0.0.1). To use it from elsewhere, put it behind HTTPS (see docs/SECURITY_GUIDE.md).</p>
+  </div>
+</section>
+<div id="toast" class="hidden"></div>
+</main>
+</body>
+</html>

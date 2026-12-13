@@ -1,0 +1,16 @@
+title = "callclerk gitleaks config"
+[extend]
+useDefault = true
+
+[[rules]]
+id = "callclerk-generic-sip-password"
+description = "SIP password written in a config file"
+regex = '''(?i)(sip_password|password)\s*[=:]\s*['"]?[A-Za-z0-9!@#$%^&*_\-]{8,}'''
+[rules.allowlist]
+regexes = ['''\$\{''', '''\{password\}''', '''unchanged''', '''GoodPass99''', '''Abcdefgh1234''']
+paths = ['''stack/app/tests/''']
+
+[allowlist]
+description = "test fixtures and documentation placeholders"
+paths = ['''stack/app/tests/''']
+regexes = ['''YOUR_TOKEN''']

@@ -1,0 +1,13 @@
+data/
+.env
+.env.*
+*.db
+*.wav
+config/persona.yaml
+.personal-denylist
+.git/
+**/__pycache__/
+**/.venv/
+mcp/
+n8n/
+docs/

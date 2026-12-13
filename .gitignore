@@ -1,0 +1,16 @@
+# Secrets and runtime data: NEVER commit
+data/
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite*
+*.wav
+config/persona.yaml
+.personal-denylist
+setup-code.txt
+# Python / tools
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

@@ -1,0 +1,113 @@
+{
+  "name": "callclerk - Log calls to Google Sheets (optional)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "callclerk-result",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "13693de7-0b9d-46bd-b8a0-9f5526228e7b",
+      "name": "Call finished",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "01e9b495-5378-4d50-bfb6-84e3ee9bddab",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "callclerk webhook token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i => ({ json: {\n  Timestamp: i.json.body.created_at, Name: i.json.body.target_name, Number: i.json.body.phone,\n  Mode: i.json.body.mode, Task: (i.json.body.task || '').slice(0, 500), Transcript: i.json.body.transcript,\n  Outcome: i.json.body.outcome, 'Action Required': i.json.body.follow_up, Summary: i.json.body.summary,\n  Status: i.json.body.status, 'Duration (s)': i.json.body.duration_s, Quality: i.json.body.quality } }));"
+      },
+      "id": "5ca2ae19-a9dd-42d7-a30a-40eccb06408e",
+      "name": "Make row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "c97ec216-ac48-49a5-90ed-bca77335509c",
+      "name": "Add to sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Optional Google Sheets log\n1. Make a Google Sheet with a tab **Log** and headers: Timestamp, Name, Number, Mode, Task, Transcript, Outcome, Action Required, Summary, Status, Duration (s), Quality.\n2. Paste its URL in **Add to sheet** and connect your Google account.\n3. **Call finished**: Header Auth credential, name `X-Call-Token`, value = any long random text. Save as **callclerk webhook token**.\n4. Activate, then in the callclerk console (Email & privacy) set Result webhook URL to `http://host.docker.internal:5678/webhook/callclerk-result` and the same token.",
+        "height": 300,
+        "width": 460
+      },
+      "id": "f30e6121-023c-48ff-bb1e-52c136380389",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -340
+      ]
+    }
+  ],
+  "connections": {
+    "Call finished": {
+      "main": [
+        [
+          {
+            "node": "Make row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make row": {
+      "main": [
+        [
+          {
+            "node": "Add to sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
