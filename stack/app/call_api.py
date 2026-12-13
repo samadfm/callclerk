@@ -5,6 +5,7 @@ POST /internal/result worker posts the finished call here -> SQLite, summary, em
 GET  /calls, /calls/{id}, POST /do-not-call, GET /health, GET /health/full
 """
 import asyncio
+import json
 import logging
 import secrets
 import shutil
