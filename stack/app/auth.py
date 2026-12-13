@@ -61,7 +61,7 @@ def password_problem(pw: str) -> str | None:
 def create_admin(code: str, username: str, password: str) -> str | None:
     if not needs_setup():
         return "Admin already exists."
-    if not code or not hmac.compare_digest(code.strip().upper(), setup_code()):
+    if not code or not hmac.compare_digest(code.strip().upper().encode(), setup_code().encode()):
         return "Setup code is wrong. Find it with: docker compose logs call-api"
     username = username.strip()
     if not (3 <= len(username) <= 40) or not username.replace("_", "").replace(".", "").isalnum():
@@ -87,8 +87,8 @@ def check_login(ip: str, username: str, password: str) -> bool:
     if locked(ip):
         return False
     a = admin()
-    ok = bool(a) and hmac.compare_digest(username.strip(), a["username"]) and hmac.compare_digest(
-        _hash(password, base64.b64decode(a["salt"])), a["hash"])
+    ok = bool(a) and hmac.compare_digest(username.strip().encode(), a["username"].encode()) and hmac.compare_digest(
+        _hash(password, base64.b64decode(a["salt"])).encode(), a["hash"].encode())
     if not ok:
         _fails.setdefault(ip, []).append(time.time())
         time.sleep(0.5)
@@ -99,7 +99,7 @@ def check_login(ip: str, username: str, password: str) -> bool:
 
 def change_password(old: str, new: str) -> str | None:
     a = admin()
-    if not hmac.compare_digest(_hash(old, base64.b64decode(a["salt"])), a["hash"]):
+    if not hmac.compare_digest(_hash(old, base64.b64decode(a["salt"])).encode(), a["hash"].encode()):
         return "Current password is wrong."
     err = password_problem(new)
     if err:
@@ -125,4 +125,12 @@ def valid_session(cookie: str) -> bool:
     if not exp.isdigit() or int(exp) < time.time():
         return False
     good = hmac.new(a["session_key"].encode(), f"{a['username']}|{exp}".encode(), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(sig, good)
+    return hmac.compare_digest(sig.encode(), good.encode())
+
+
+def revoke_sessions():
+    """New session key: every issued cookie stops working (used on logout)."""
+    a = admin()
+    if a.get("username"):
+        a["session_key"] = secrets.token_urlsafe(32)
+        settings._write_private(ADMIN_FILE, a)

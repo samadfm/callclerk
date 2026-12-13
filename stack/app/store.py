@@ -41,7 +41,7 @@ def now() -> str:
 
 def insert_call(call_id: str, **f):
     with _lock, _conn() as c:
-        c.execute("INSERT OR REPLACE INTO calls (call_id, created_at, source, phone, target_name, mode, task, status) "
+        c.execute("INSERT INTO calls (call_id, created_at, source, phone, target_name, mode, task, status) "
                   "VALUES (?,?,?,?,?,?,?,?)",
                   (call_id, now(), f.get("source", ""), f.get("phone", ""), f.get("target_name", ""),
                    f.get("mode", ""), f.get("task", ""), f.get("status", "queued")))
@@ -74,7 +74,7 @@ def recent_calls(limit: int = 50) -> list[dict]:
 def calls_since(hours: int = 24) -> int:
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat(timespec="seconds")
     with _conn() as c:
-        return c.execute("SELECT COUNT(*) FROM calls WHERE created_at >= ? AND status != 'dry_run'",
+        return c.execute("SELECT COUNT(*) FROM calls WHERE created_at >= ? AND status NOT IN ('dry_run', 'dispatch_failed')",
                          (since,)).fetchone()[0]
 
 
@@ -122,7 +122,7 @@ def recent_audit(limit: int = 100) -> list[dict]:
 
 
 def seconds_since_last_call(phone: str = "") -> float | None:
-    q = "SELECT created_at FROM calls WHERE status != 'dry_run'" + (" AND phone=?" if phone else "") + \
+    q = "SELECT created_at FROM calls WHERE status NOT IN ('dry_run', 'dispatch_failed')" + (" AND phone=?" if phone else "") + \
         " ORDER BY created_at DESC LIMIT 1"
     with _conn() as c:
         r = c.execute(q, (phone,) if phone else ()).fetchone()
