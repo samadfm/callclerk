@@ -36,25 +36,41 @@ def _public_ip(addr: str) -> bool:
     return ip.is_global and not ip.is_multicast
 
 
-def _public_host(host: str) -> bool:
+def _resolve_public(host: str) -> str:
+    """One public IP for host, or "" when any address it resolves to is private/internal."""
     try:
-        infos = socket.getaddrinfo(host, None)
-        return bool(infos) and all(_public_ip(info[4][0]) for info in infos)
-    except Exception:
-        return False
+        addrs = [info[4][0] for info in socket.getaddrinfo(host, None)]
+    except OSError:
+        return ""
+    if not addrs or not all(_public_ip(a) for a in addrs):
+        return ""
+    return str(ipaddress.ip_address(addrs[0]))
 
 
 async def fetch_link_text(task: str, limit: int = 12000) -> str:
     m = re.search(r"https?://\S+", task or "")
     if not m:
         return ""
-    url = m.group(0).rstrip(").,")
-    host = urlsplit(url).hostname or ""
-    if not await asyncio.to_thread(_public_host, host):
+    parts = urlsplit(m.group(0).rstrip(").,"))
+    host = parts.hostname or ""
+    default_port = 443 if parts.scheme == "https" else 80
+    try:
+        port = parts.port or default_port
+    except ValueError:
         return ""
+    if not host or port != default_port:  # web pages only: no odd ports
+        return ""
+    ip = await asyncio.to_thread(_resolve_public, host)
+    if not ip:
+        return ""
+    # Connect to the IP we just checked (no second DNS lookup = no DNS rebinding). TLS still checks the real
+    # host name through SNI, and the Host header names the site.
+    netloc = f"[{ip}]" if ":" in ip else ip
+    target = f"{'https' if default_port == 443 else 'http'}://{netloc}{parts.path or '/'}" + (f"?{parts.query}" if parts.query else "")
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=False) as c:
-            async with c.stream("GET", url, headers={"User-Agent": "callclerk/1.0"}) as r:
+            async with c.stream("GET", target, headers={"User-Agent": "callclerk/1.0", "Host": host},
+                                extensions={"sni_hostname": host}) as r:
                 # DNS-rebinding guard: check the address we actually connected to before reading anything.
                 stream = r.extensions.get("network_stream")
                 peer = stream.get_extra_info("server_addr") if stream else None

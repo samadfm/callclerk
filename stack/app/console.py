@@ -186,7 +186,7 @@ async def save_persona(body: PersonaBody, request: Request):
     if not (isinstance(data, dict) and isinstance(data.get("owner"), dict) and data["owner"].get("full_name")):
         raise HTTPException(422, "Persona is not valid YAML or owner.full_name is missing.")
     settings.PERSONA_FILE.parent.mkdir(parents=True, exist_ok=True)
-    settings.PERSONA_FILE.write_text(body.yaml, encoding="utf-8")
+    settings.write_private_text(settings.PERSONA_FILE, body.yaml)
     store.audit(_ip(request), "persona_saved")
     return {"ok": True}
 
@@ -265,10 +265,15 @@ async def call_detail(call_id: str, request: Request):
 
 
 def _recording(call_id: str) -> Path | None:
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", call_id):
+    """The file name comes from the stored call record (not from the URL) and must stay inside RECORDINGS."""
+    c = store.get_call(call_id) if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", call_id) else None
+    if not c:
         return None
-    p = RECORDINGS / f"{call_id}.wav"
-    return p if p.exists() else None
+    name = f"{c['call_id']}.wav"
+    for p in RECORDINGS.glob("*.wav"):
+        if p.name == name and p.is_file():
+            return p
+    return None
 
 
 @router.get("/api/recordings/{call_id}")

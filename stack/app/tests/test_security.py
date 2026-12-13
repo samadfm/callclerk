@@ -107,3 +107,21 @@ def test_ssrf_blocks_private_and_mapped_addresses():
     for bad in ("127.0.0.1", "10.0.0.5", "169.254.169.254", "0.0.0.0", "::1", "::ffff:127.0.0.1", "fd00::1", "100.64.0.1"):
         assert not postcall._public_ip(bad), bad
     assert postcall._public_ip("8.8.8.8")
+
+
+def test_private_files_are_owner_only(tmp_path):
+    import os
+    p = tmp_path / "s.json"
+    settings._write_private(p, {"a": 1})
+    assert oct(os.stat(p).st_mode & 0o777) == "0o600"
+
+
+def test_recording_lookup_cannot_escape_folder():
+    import console
+    assert console._recording("../../etc/passwd") is None
+    assert console._recording("no-such-call") is None
+
+
+def test_link_fetch_refuses_internal_and_odd_ports():
+    for task in ("see http://127.0.0.1/jd", "see http://localhost/x", "https://example.com:8443/jd", "http://[::1]/"):
+        assert asyncio.run(postcall.fetch_link_text(task)) == "", task

@@ -42,11 +42,7 @@ def setup_code() -> str:
         return SETUP_CODE_FILE.read_text(encoding="utf-8").strip()
     code = "-".join(secrets.token_hex(2).upper() for _ in range(3))
     settings.DATA.mkdir(parents=True, exist_ok=True)
-    SETUP_CODE_FILE.write_text(code, encoding="utf-8")
-    try:
-        os.chmod(SETUP_CODE_FILE, 0o600)
-    except OSError:
-        pass
+    settings.write_private_text(SETUP_CODE_FILE, code)
     return code
 
 
