@@ -20,3 +20,19 @@ Only the latest release on `main` gets security fixes.
 - Task text and fetched job ads are treated as untrusted data in the AI prompt; hard rules come last.
 
 See `docs/SECURITY_GUIDE.md` for running it on a server or exposing it over HTTPS.
+
+## Secrets in config files (known CodeQL alerts)
+
+GitHub code scanning (CodeQL) reports "Clear-text storage of sensitive information" in
+`stack/app/render.py` and `stack/app/init.py`. This is expected and accepted:
+
+- Asterisk reads the SIP password and AMI secret only from `pjsip.conf` / `manager.conf`, and LiveKit /
+  LiveKit SIP read their API key only from `livekit.yaml` / `sip.yaml`. Neither program can take a hash or
+  an encrypted value, so these files must hold the real secret.
+- The files live under `data/`, which is created `0700` (only its owner can open it). `pjsip.conf`,
+  `manager.conf`, `secrets.json`, `config.json`, `admin.json` and the setup code are created `0600` from
+  the first byte. The LiveKit files are `0644` inside that folder because the LiveKit containers run as a
+  different user; they hold only the internal LiveKit key, which is never exposed outside Docker.
+- No secret is written to logs, the call log or emails, and `data/` is in `.gitignore` and `.dockerignore`.
+
+Keep `data/` private: do not sync it to cloud folders or share it. Back it up like a password file.
