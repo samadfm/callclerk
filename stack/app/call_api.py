@@ -187,7 +187,7 @@ async def start_call(req: DispatchRequest, dry_run: bool = False) -> dict:
     # Check the guards and reserve the slot in one step, so parallel requests cannot slip past the limits.
     async with _dispatch_lock:
         err = check_guards(phone)
-        if not err and not req.allow_quiet_hours:
+        if not err and not req.allow_quiet_hours and not dry_run:  # a dry run never dials, so no warning
             err = quiet_hours_warning(phone, settings.get("QUIET_HOURS") or QUIET_HOURS_DEFAULT,
                                       load_persona()["owner"]["timezone"])
         if not err and store.get_call(call_id):

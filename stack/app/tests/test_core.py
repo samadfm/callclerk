@@ -70,6 +70,29 @@ def test_exact_greeting_and_language_lock():
     assert prompts.clean_language("Fr<script>ench!") == "Frscriptench"
 
 
+def test_prompt_helpers():
+    assert prompts.clean_greeting('  Good  morning!!  ') == "Good morning"
+    assert prompts.clean_greeting('a"b<c>{d}`e\nf') == "a b c d e f"
+    assert len(prompts.clean_greeting("x" * 200)) == 60
+    assert prompts.clean_language("Hindi / Urdu (India)") == "Hindi / Urdu (India)"
+    assert len(prompts.clean_language("y" * 99)) == 40
+    assert prompts.call_language({"language": "auto"}, P) == ""
+    assert prompts.call_language({"language": "French"}, P) == "French"
+    p2 = {**P, "second_language": {"name": "Spanish", "triggers": ["spanish"], "greeting": "Hola"}}
+    m = {"task": "please speak Spanish"}
+    assert prompts.call_language(m, p2) == "Spanish" and prompts.greeting_for(m, p2) == "Hola"
+    assert prompts.greeting_for({**m, "greeting": "Buenas"}, p2) == "Buenas"
+    assert prompts.greeting_for({}, P, now=datetime(2026, 1, 1, 18)) == "Good evening"
+    assert "in Spanish" not in prompts.opening_instruction({"language": "English"}, P)
+
+
+def test_gatekeeper_hears_ai_but_no_details():
+    p = prompts.build_instructions({"mode": "personal", "target_name": "Ali", "task": "x"}, P)
+    rule = p[p.index("3. SOMEONE ELSE ANSWERS"):p.index("4. ONCE THEY CONFIRM")]
+    assert "AI assistant" in rule and "Do NOT share why you are calling" in rule
+    assert "AI assistant" in p[p.index("WRONG NUMBER"):p.index("4. ONCE THEY CONFIRM")]
+
+
 def test_voicemail_never_has_the_reason():
     v = prompts.voicemail_message({"target_name": "Ali Khan", "task": "SECRET_TASK"}, P)
     assert v.startswith("Hi Ali,") and "SECRET_TASK" not in v and v.endswith("Goodbye.")

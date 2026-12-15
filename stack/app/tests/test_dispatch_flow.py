@@ -58,6 +58,10 @@ def _clear_cooldowns():
         con.execute("UPDATE calls SET created_at='2000-01-01T00:00:00+00:00'")
 
 
+async def _no_checks():
+    return {"ok": {"ok": True, "detail": "test"}}
+
+
 def test_quiet_hours_warning_blocks_unless_allowed():
     """Calling-hours warning: refused (nothing dialled) unless allow_quiet_hours=true; greeting/language reach the worker."""
     settings.save_config({"ALLOWED_COUNTRY_CODES": "64", "CALL_HOURS": "00:00-24:00", "SIP_MODE": "existing-pbx",
@@ -76,6 +80,11 @@ def test_quiet_hours_warning_blocks_unless_allowed():
         _clear_cooldowns()
         r = c.post("/dispatch", json=body, headers=h)
         assert r.status_code == 409 and "calling-hours warning" in r.text, r.text
+        assert lk.dispatches == []
+        _clear_cooldowns()
+        with mock.patch.object(call_api, "full_checks", _no_checks):
+            r = c.post("/dispatch", json={**body, "dry_run": True}, headers=h)  # dry run is never blocked
+        assert r.status_code == 202 and r.json()["status"] == "dry_run_ok", r.text
         assert lk.dispatches == []
         _clear_cooldowns()
         r = c.post("/dispatch", json={**body, "allow_quiet_hours": True}, headers=h)

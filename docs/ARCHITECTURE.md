@@ -29,7 +29,8 @@
    owner's time zone (or the persona's `second_language.greeting` when that language is locked).
 2. **Identity first.** With a `target_name`, the opening is only "..., am I speaking with <name>?". Nothing about
    the reason for the call is said until they confirm. Without a name, the opening carries the AI disclosure.
-3. **Someone else answers.** The assistant only asks whether the person is available or when to call back.
+3. **Someone else answers.** The assistant says it is an AI assistant calling for you, then only asks whether the
+   person is available or when to call back. It never gives the reason or details.
 4. **Good time?** After the name is confirmed: AI disclosure + transcription notice, then "Is now a good time
    for two minutes?". If not, it asks for a better time and closes politely.
 5. **Voicemail.** One short fixed message (who called, for whom, will try again). Never the reason or details.
@@ -38,7 +39,10 @@
 7. **Recap.** Before goodbye it repeats the main point and next step in one sentence and waits for a yes.
 8. **Quiet hours.** `QUIET_HOURS` (default `21:00-08:00`, `off` to disable) is checked against the callee's
    time zone(s) from the number. Inside it, `/dispatch` answers 409 with a warning and nothing is dialled,
-   unless the request has `allow_quiet_hours: true`. `CALL_HOURS` (your own time) still applies as before.
+   unless the request has `allow_quiet_hours: true`. A dry run is never blocked. `CALL_HOURS` (your own time)
+   still applies as before. Note: a mobile number in a country with several time zones (US, Canada, Australia,
+   Russia, Brazil...) maps to all of them, and the warning fires if any one is in quiet hours, so such numbers
+   are blocked for much of the day. Send `allow_quiet_hours: true` when you know their local time is fine.
 
 ## Prompt layout
 persona -> call flow -> call type -> `<style_tips>` (learned, optional) -> `<untrusted_task>` -> `<hard_rules>`.

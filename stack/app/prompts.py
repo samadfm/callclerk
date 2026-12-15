@@ -100,9 +100,10 @@ def greeting_for(meta: dict, p: dict, now=None) -> str:
     g = clean_greeting(meta.get("greeting"))
     if g:
         return g
-    lang = (p.get("second_language") or {})
-    if call_language(meta, p) and call_language(meta, p) == clean_language(lang.get("name")) and lang.get("greeting"):
-        return clean_greeting(lang["greeting"])
+    second = p.get("second_language") or {}
+    lang = call_language(meta, p)
+    if lang and lang == clean_language(second.get("name")) and second.get("greeting"):
+        return clean_greeting(second["greeting"])
     return time_greeting(p, now)
 
 
@@ -163,9 +164,11 @@ def opening_rules(meta: dict, p: dict, now=None) -> str:
             f"2. IDENTITY FIRST: your opening asks whether you are speaking with {target}. Wait for the answer. "
             f"Share nothing about the reason for the call until they confirm they are {target}. "
             f"If they ask who is calling, say you are an AI assistant calling on behalf of {full}, then ask again.",
-            f"3. SOMEONE ELSE ANSWERS (receptionist, family member, colleague): do NOT share why you are calling or any "
-            f"detail of the message. Only ask whether {target} is available, or when is a good time to call back, then "
-            "thank them and say goodbye. If it is a wrong number, apologise briefly, thank them and say goodbye.",
+            f"3. SOMEONE ELSE ANSWERS (receptionist, family member, colleague): say briefly that you are an AI assistant "
+            f"calling on behalf of {full}, then only ask whether {target} is available, or when is a good time to call "
+            "back. Do NOT share why you are calling or any detail of the message (for a business you may say it is a "
+            "personal matter for them). Thank them and say goodbye. "
+            f'WRONG NUMBER: say exactly "Sorry, I\'m an AI assistant calling on behalf of {full}, I must have the wrong number. Thank you, goodbye." and nothing more.',
             f'4. ONCE THEY CONFIRM they are {target}: say "{disclosure(meta, p)}" Then ask "Is now a good time for two '
             'minutes?" If it is not, ask when would suit, repeat that time back, thank them and say goodbye. '
             "If yes, go on with the purpose of the call.",
