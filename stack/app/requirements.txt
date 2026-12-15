@@ -5,5 +5,5 @@ fastapi~=0.115
 uvicorn[standard]~=0.32
 httpx~=0.28
 pyyaml~=6.0
-tzdata>=2024.1
+tzdata>=2026.6
 phonenumbers==9.0.45
