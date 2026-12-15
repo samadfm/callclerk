@@ -14,13 +14,14 @@ voice:
   # Words the agent must never use (e.g. greetings that would sound fake in your culture).
   avoid_phrases: []
 
-# Optional second language. If the callee speaks it, or the task says one of the trigger
-# words, the agent switches. Remove this block to stay English only.
+# Optional second language. If the callee speaks it, the agent mirrors it. If the task says one of
+# the trigger words, the whole call is locked to this language (a call's "language" field does the
+# same for any language). Remove this block to stay English only.
 second_language:
-  name: "Hindi / Hinglish"
-  triggers: ["hindi", "urdu", "hinglish"]
-  opening: "Assalam o alaikum. Main {owner}'s AI assistant bol raha hoon. Ye call transcribe ho rahi hai."
-  goodbye: "Allah Hafiz"
+  name: "Spanish"
+  triggers: ["spanish", "español"]
+  greeting: "Hola"          # used instead of good morning/afternoon/evening when this language is locked
+  goodbye: "Adiós"
 
 # Used ONLY for recruiter mode. The agent may use these facts and nothing else about you.
 # Keep it short and true. Personal and general calls never mention any of this.

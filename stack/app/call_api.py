@@ -26,8 +26,8 @@ import postcall
 import render
 import settings
 import store
-from common import is_e164, normalize_phone
-from prompts import load_persona
+from common import QUIET_HOURS_DEFAULT, is_e164, normalize_phone, quiet_hours_warning
+from prompts import clean_greeting, clean_language, load_persona
 from trunk import ensure_trunk
 
 logging.basicConfig(level=logging.INFO)
@@ -131,6 +131,9 @@ class DispatchRequest(BaseModel):
     call_id: str = Field(default="", max_length=64, pattern=r"^[A-Za-z0-9_-]*$")
     dry_run: bool = False
     record: bool | None = None  # per-call override; can only turn recording OFF when it is on globally
+    greeting: str = Field(default="", max_length=60)   # exact greeting to open with; empty = good morning/afternoon/evening
+    language: str = Field(default="", max_length=40)   # lock the whole call to this language; empty = mirror the callee
+    allow_quiet_hours: bool = False                     # call even when it is night / very early for the callee
 
 
 def check_guards(phone: str) -> str | None:
@@ -184,11 +187,14 @@ async def start_call(req: DispatchRequest, dry_run: bool = False) -> dict:
     # Check the guards and reserve the slot in one step, so parallel requests cannot slip past the limits.
     async with _dispatch_lock:
         err = check_guards(phone)
+        if not err and not req.allow_quiet_hours and not dry_run:  # a dry run never dials, so no warning
+            err = quiet_hours_warning(phone, settings.get("QUIET_HOURS") or QUIET_HOURS_DEFAULT,
+                                      load_persona()["owner"]["timezone"])
         if not err and store.get_call(call_id):
             err = "call_id already used"
         if err:
             store.audit(req.source, "dispatch_refused", err)
-            raise HTTPException(409 if err == "call_id already used" else 422, err)
+            raise HTTPException(409 if err == "call_id already used" or err.startswith("calling-hours") else 422, err)
         store.insert_call(call_id, source=req.source, phone=phone, target_name=req.target_name, mode=req.mode,
                           task=req.task[:20000], status="dry_run" if dry_run else "starting")
     problems = render.render()
@@ -206,7 +212,8 @@ async def start_call(req: DispatchRequest, dry_run: bool = False) -> dict:
         recording = (settings.get("RECORD_CALLS") == "1" and settings.get("SIP_MODE") == "asterisk-register"
                      and req.record is not False)
         meta = {"call_id": call_id, "phone_e164": phone, "mode": req.mode, "target_name": req.target_name,
-                "task": req.task, "pitch": pitch, "trunk_id": trunk_id, "recording": recording,
+                "task": req.task, "pitch": pitch, "greeting": clean_greeting(req.greeting),
+                "language": clean_language(req.language), "trunk_id": trunk_id, "recording": recording,
                 "style_tips": store.recent_lessons() if postcall.lessons_enabled() else ""}
         store.update_call(call_id, status="queued")
         store.audit(req.source, "dispatch", f"{call_id} {phone[:-4]}**** {req.mode} rec={int(recording)}")

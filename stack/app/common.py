@@ -120,3 +120,47 @@ def style_tips(raw, max_tips: int = 12, max_chars: int = 1200) -> str:
         out.append("- " + tip)
         total += len(tip)
     return "\n".join(out)
+
+
+# ---------- calling-hours warning (callee's local time) ----------
+QUIET_HOURS_DEFAULT = "21:00-08:00"
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$")
+
+
+def callee_timezones(phone_e164: str, default_tz: str = "UTC") -> list[str]:
+    """Time zones of the callee's number (from libphonenumber data); default_tz when unknown."""
+    try:
+        import phonenumbers
+        from phonenumbers import timezone as pn_tz
+        zones = [z for z in pn_tz.time_zones_for_number(phonenumbers.parse(phone_e164)) if "/" in z and "Unknown" not in z]
+        if zones:
+            return list(zones)
+    except Exception:
+        pass
+    return [default_tz]
+
+
+def in_window(hhmm: str, window: str) -> bool:
+    start, end = window.split("-")
+    return (start <= hhmm < end) if start <= end else (hhmm >= start or hhmm < end)
+
+
+def quiet_hours_warning(phone_e164: str, window: str = QUIET_HOURS_DEFAULT, default_tz: str = "UTC",
+                        now=None) -> str | None:
+    """Warning text when it is night or very early for the callee, else None. "off" or "" turns it off.
+    Numbers that span several time zones warn when any of them is inside the window."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    window = (window or "").replace(" ", "")
+    if not window or window.lower() == "off" or not _HHMM.match(window):
+        return None
+    now = now or datetime.now(timezone.utc)
+    for tz in callee_timezones(phone_e164, default_tz):
+        try:
+            hhmm = now.astimezone(ZoneInfo(tz)).strftime("%H:%M")
+        except Exception:
+            continue
+        if in_window(hhmm, window):
+            return (f"calling-hours warning: it is {hhmm} for the person you are calling ({tz}), inside quiet hours "
+                    f"{window}. Not started. To call anyway, send it again with allow_quiet_hours=true.")
+    return None

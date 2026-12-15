@@ -155,6 +155,7 @@
       <label>Countries allowed (codes) <input name="ALLOWED_COUNTRY_CODES" placeholder="64"></label>
       <label>Max calls per 24 h <input name="MAX_CALLS_PER_DAY"></label>
       <label>Calling hours (your time) <input name="CALL_HOURS" placeholder="08:00-20:00"></label>
+      <label>Quiet hours (their time) <input name="QUIET_HOURS" placeholder="21:00-08:00, or off"></label>
       <label>Max call length (seconds) <input name="MAX_CALL_SECONDS" placeholder="540"></label>
     </div>
     <label>Blocked number prefixes (premium, emergency) <input name="BLOCKED_PREFIXES" placeholder="built-in list used when empty"></label>
@@ -172,8 +173,15 @@
           <option value="personal">Personal (family, friends)</option>
           <option value="recruiter">Recruiter (job pitch)</option></select></label>
     </div>
+    <div class="grid">
+      <label>Greeting (optional) <input name="greeting" maxlength="60" placeholder="Empty = Good morning / afternoon / evening"></label>
+      <label>Language (optional) <input name="language" maxlength="40" list="call-langs" placeholder="Empty = mirror the other person"></label>
+      <datalist id="call-langs"><option value="English"><option value="Spanish"><option value="French"><option value="German">
+        <option value="Hindi"><option value="Arabic"><option value="Mandarin"><option value="Portuguese"></datalist>
+    </div>
     <label>What should the assistant say or ask? (recruiter: paste the job ad or link)
       <textarea name="task" rows="5" required></textarea></label>
+    <label class="inline"><input type="checkbox" name="allow_quiet_hours"> Call even if it is night or very early for them (otherwise you get a warning and nothing is dialled)</label>
     <label class="inline"><input type="checkbox" name="dry_run" checked> Dry run: check everything but do not dial</label>
     <button>Start</button>
     <pre id="call-result" class="out"></pre>

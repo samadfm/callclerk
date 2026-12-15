@@ -43,7 +43,7 @@ def test_full_console_flow():
 
 
 def test_dispatch_guards():
-    settings.save_config({"ALLOWED_COUNTRY_CODES": "64", "CALL_HOURS": ""})
+    settings.save_config({"ALLOWED_COUNTRY_CODES": "64", "CALL_HOURS": "", "QUIET_HOURS": "off"})
     tok = settings.get("CALL_API_TOKEN")
     with client() as c:
         assert c.post("/dispatch", json={"phone": "021 123 4567", "task": "x"}).status_code == 401

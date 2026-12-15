@@ -39,10 +39,32 @@
               }
             },
             {
+              "fieldLabel": "Greeting",
+              "placeholder": "Optional, e.g. Good morning. Empty = by time of day"
+            },
+            {
+              "fieldLabel": "Language",
+              "placeholder": "Optional, e.g. Spanish. Empty = mirror the other person"
+            },
+            {
               "fieldLabel": "What should the assistant say or ask?",
               "fieldType": "textarea",
               "requiredField": true,
               "placeholder": "Recruiter: paste the job ad or link"
+            },
+            {
+              "fieldLabel": "Night or early-morning call?",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "No, warn me and don't call"
+                  },
+                  {
+                    "option": "Yes, call anyway"
+                  }
+                ]
+              }
             }
           ]
         },
@@ -66,7 +88,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ phone: $json['Phone number'], target_name: $json['Their name'] || '', mode: ({\"General (appointment, enquiry)\": \"general\", \"Personal (family, friends)\": \"personal\", \"Recruiter (job pitch)\": \"recruiter\"})[$json['Type of call']] || 'general', task: $json['What should the assistant say or ask?'], source: 'n8n-form' }) }}",
+        "jsonBody": "={{ JSON.stringify({ phone: $json['Phone number'], target_name: $json['Their name'] || '', mode: ({\"General (appointment, enquiry)\": \"general\", \"Personal (family, friends)\": \"personal\", \"Recruiter (job pitch)\": \"recruiter\"})[$json['Type of call']] || 'general', task: $json['What should the assistant say or ask?'], greeting: $json['Greeting'] || '', language: $json['Language'] || '', allow_quiet_hours: String($json['Night or early-morning call?'] || '').startsWith('Yes'), source: 'n8n-form' }) }}",
         "options": {
           "timeout": 30000,
           "response": {
