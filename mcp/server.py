@@ -27,7 +27,8 @@ def _headers() -> dict:
 
 @mcp.tool()
 def place_ai_call(phone: str, mode: str, task: str, target_name: str = "", confirmed: bool = False,
-                  dry_run: bool = False) -> str:
+                  dry_run: bool = False, greeting: str = "", language: str = "",
+                  allow_quiet_hours: bool = False) -> str:
     """Place a real outbound phone call made by an AI assistant on the owner's behalf.
 
     BEFORE calling with confirmed=true, show the user the number, name, mode and task and wait for a
@@ -35,7 +36,11 @@ def place_ai_call(phone: str, mode: str, task: str, target_name: str = "", confi
 
     phone: number in local or international format. mode: "recruiter" (job pitch; put the job ad text or
     link in task), "personal" (friends/family, no career details) or "general" (appointments, enquiries).
-    task: what to say or ask. target_name: optional first name for the greeting.
+    task: what to say or ask. target_name: optional name; the assistant first checks it is talking to them.
+    greeting: optional exact words to open with (e.g. "Good morning"); empty = time-of-day greeting.
+    language: optional language for the whole call (e.g. "Spanish"); empty = mirror the other person.
+    allow_quiet_hours: true ONLY if the user explicitly OKs calling at night or very early for the callee;
+    otherwise such a call is refused with a warning you should show the user.
     dry_run=true checks the whole setup without dialling.
     The result (summary, transcript) is emailed to the owner after the call.
     """
@@ -49,7 +54,8 @@ def place_ai_call(phone: str, mode: str, task: str, target_name: str = "", confi
     try:
         r = httpx.post(f"{URL}/dispatch", timeout=40, headers=_headers(),
                        json={"phone": phone, "mode": mode, "task": task.strip(), "target_name": target_name.strip(),
-                             "source": "mcp", "dry_run": dry_run})
+                             "source": "mcp", "dry_run": dry_run, "greeting": (greeting or "").strip(),
+                             "language": (language or "").strip(), "allow_quiet_hours": bool(allow_quiet_hours)})
     except httpx.HTTPError as e:
         return f"Not placed: callclerk is not reachable ({type(e).__name__}). Is Docker running?"
     except RuntimeError as e:

@@ -155,7 +155,7 @@ def validate(c: dict) -> list[str]:
         "SIP_HOST": r"[A-Za-z0-9.-]{0,253}", "SIP_FROM_HOST": r"[A-Za-z0-9.-]{0,253}",
         "SIP_USERNAME": r"[A-Za-z0-9_.+@-]{0,80}", "SIP_AUTH_ID": r"[A-Za-z0-9_.+@-]{0,80}",
         "SIP_CALLER_ID": r"\+?[A-Za-z0-9_.-]{0,40}", "MAX_CALLS_PER_DAY": r"\d{1,3}",
-        "CALL_HOURS": r"(\d\d:\d\d-\d\d:\d\d)?", "MAX_CALL_SECONDS": r"\d{2,4}", "SMTP_PORT": r"\d{1,5}",
+        "CALL_HOURS": r"(\d\d:\d\d-\d\d:\d\d)?", "QUIET_HOURS": r"(\d\d:\d\d-\d\d:\d\d|off)?", "MAX_CALL_SECONDS": r"\d{2,4}", "SMTP_PORT": r"\d{1,5}",
         "PUBLIC_IP": r"auto|\d{1,3}(\.\d{1,3}){3}", "RECORD_CALLS": r"[01]", "LESSONS_ENABLED": r"[01]",
         "ASTERISK_DENOISE": r"[01]", "TRANSCRIPT_RETENTION_DAYS": r"\d{1,4}",
         "EMAIL_INCLUDE": r"[a-z,]{0,60}", "ALLOWED_COUNTRY_CODES": r"[+\d, ]{0,60}", "BLOCKED_PREFIXES": r"[+\d, ]{0,400}",

@@ -28,7 +28,8 @@ class FakeLK:
 
 
 def test_real_dispatch_reaches_livekit():
-    settings.save_config({"ALLOWED_COUNTRY_CODES": "64", "CALL_HOURS": "00:00-24:00", "SIP_MODE": "existing-pbx"})
+    settings.save_config({"ALLOWED_COUNTRY_CODES": "64", "CALL_HOURS": "00:00-24:00", "SIP_MODE": "existing-pbx",
+                          "QUIET_HOURS": "off"})
     store.init()
     with store._conn() as con:  # clear cool-downs left by other tests
         con.execute("UPDATE calls SET created_at='2000-01-01T00:00:00+00:00'")
@@ -50,3 +51,35 @@ def test_real_dispatch_reaches_livekit():
     meta = json.loads(d.metadata)
     assert meta["phone_e164"] == "+64215550199" and meta["trunk_id"] == "ST_test" and meta["task"] == "Ask about the parcel"
     assert store.get_call(body["call_id"])["status"] == "queued"
+
+
+def _clear_cooldowns():
+    with store._conn() as con:
+        con.execute("UPDATE calls SET created_at='2000-01-01T00:00:00+00:00'")
+
+
+def test_quiet_hours_warning_blocks_unless_allowed():
+    """Calling-hours warning: refused (nothing dialled) unless allow_quiet_hours=true; greeting/language reach the worker."""
+    settings.save_config({"ALLOWED_COUNTRY_CODES": "64", "CALL_HOURS": "00:00-24:00", "SIP_MODE": "existing-pbx",
+                          "QUIET_HOURS": "00:00-23:59"})
+    store.init()
+    lk = FakeLK()
+
+    async def trunk(_lk):
+        return "ST_test"
+
+    h = {"X-Call-Token": settings.get("CALL_API_TOKEN")}
+    body = {"phone": "021 555 0177", "task": "Ask about the parcel", "mode": "personal", "target_name": "Sam",
+            "greeting": "Kia ora", "language": "Maori"}
+    with mock.patch.object(call_api, "lk_api", lambda: lk), mock.patch.object(call_api, "ensure_trunk", trunk), \
+         mock.patch.object(call_api.render, "render", lambda: []), TestClient(call_api.app) as c:
+        _clear_cooldowns()
+        r = c.post("/dispatch", json=body, headers=h)
+        assert r.status_code == 409 and "calling-hours warning" in r.text, r.text
+        assert lk.dispatches == []
+        _clear_cooldowns()
+        r = c.post("/dispatch", json={**body, "allow_quiet_hours": True}, headers=h)
+    settings.save_config({"QUIET_HOURS": "off"})
+    assert r.status_code == 202, r.text
+    meta = json.loads(lk.dispatches[0].metadata)
+    assert meta["greeting"] == "Kia ora" and meta["language"] == "Maori"

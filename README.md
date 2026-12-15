@@ -18,6 +18,10 @@ messages to family. **It is not a cold-calling or bulk-dialling tool**, and it r
 - **Private by default.** Everything runs on your machine; secrets stay in `./data`.
 - **Safe by default.** AI disclosure is built in, plus country allowlist, premium-number block, daily cap,
   calling hours and an automatic do-not-call list.
+- **Polite call openings.** It greets (your exact words, or good morning/afternoon/evening), checks it is
+  talking to the right person before saying why it calls, never tells a receptionist or a voicemail the
+  details, asks if it is a good time, and recaps the next step before goodbye. You can lock a call to one
+  language, and it warns you before calling someone at night or very early in *their* time zone.
 
 ## Screenshots
 | First run | Status | Make a call |

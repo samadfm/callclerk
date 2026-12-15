@@ -14,7 +14,7 @@ from livekit.plugins import google
 
 import settings
 from common import is_closing_reply, is_e164, is_goodbye, is_voicemail_greeting, map_sip_status, to_dial
-from prompts import build_instructions, load_persona, opening_line, wrap_up_instruction
+from prompts import build_instructions, load_persona, opening_instruction, wrap_up_instruction
 
 log = logging.getLogger("callclerk-agent")
 
@@ -340,9 +340,7 @@ async def entrypoint(ctx: JobContext):
             heard_them.clear()
     if not heard_them.is_set() and not agent_spoke.is_set():
         await asyncio.sleep(0.2)
-        session.generate_reply(
-            instructions=(f'The call just connected. Say your opening now: "{opening_line(meta)}" '
-                          "then continue naturally as your instructions describe."))
+        session.generate_reply(instructions=opening_instruction(meta))
     asyncio.create_task(call_timer(session, state))
 
 
